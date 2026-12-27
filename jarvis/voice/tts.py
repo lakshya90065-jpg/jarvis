@@ -153,21 +153,93 @@ class PocketTTSEngine:
 
 
 class VoiceListener:
-    """Microphone Speech-to-Text using Groq/OpenAI Whisper or local fallback."""
+    """Microphone Speech-to-Text using sounddevice (no PyAudio needed) + Whisper/Google."""
 
     def __init__(self, groq_key: str = "", openai_key: str = "") -> None:
         self.groq_key = groq_key
         self.openai_key = openai_key
 
+    @staticmethod
+    def _record_wav_sounddevice(
+        sample_rate: int = 16000,
+        max_seconds: float = 10.0,
+        silence_seconds: float = 1.4,
+        silence_threshold: float = 0.012,
+    ) -> bytes:
+        """Record mono 16-bit PCM WAV from default mic using sounddevice (no PyAudio required)."""
+        import wave
+
+        import numpy as np
+        import sounddevice as sd
+
+        chunk_dur = 0.1
+        chunk_frames = int(sample_rate * chunk_dur)
+        max_chunks = max(1, int(max_seconds / chunk_dur))
+        silence_chunks_limit = max(1, int(silence_seconds / chunk_dur))
+
+        chunks = []
+        heard_speech = False
+        silent_chunks = 0
+
+        with sd.InputStream(samplerate=sample_rate, channels=1, dtype="float32") as stream:
+            for _ in range(max_chunks):
+                data, _overflow = stream.read(chunk_frames)
+                chunks.append(data.copy())
+                rms = float(np.sqrt(np.mean(np.square(data))))
+                if rms > silence_threshold:
+                    heard_speech = True
+                    silent_chunks = 0
+                elif heard_speech:
+                    silent_chunks += 1
+                    if silent_chunks >= silence_chunks_limit:
+                        break
+
+        if not chunks:
+            return b""
+
+        audio = np.concatenate(chunks, axis=0).flatten()
+        pcm16 = np.clip(audio * 32767.0, -32768, 32767).astype(np.int16)
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm16.tobytes())
+        return buf.getvalue()
+
     def listen_once(self, timeout: int = 5, phrase_time_limit: int = 12) -> str:
-        import speech_recognition as sr
+        wav_bytes = b""
+        sample_rate = 16000
+        sd_error: Optional[Exception] = None
 
-        rec = sr.Recognizer()
-        with sr.Microphone() as source:
-            rec.adjust_for_ambient_noise(source, duration=0.4)
-            audio = rec.listen(source, timeout=timeout, phrase_time_limit=phrase_time_limit)
+        # Preferred path: sounddevice (works on Windows/macOS/Linux without PyAudio)
+        try:
+            wav_bytes = self._record_wav_sounddevice(
+                sample_rate=sample_rate,
+                max_seconds=float(phrase_time_limit),
+            )
+        except Exception as exc:
+            sd_error = exc
 
-        wav_bytes = audio.get_wav_data()
+        # Fallback path: SpeechRecognition + PyAudio if installed
+        if not wav_bytes:
+            try:
+                import speech_recognition as sr
+
+                rec = sr.Recognizer()
+                with sr.Microphone() as source:
+                    rec.adjust_for_ambient_noise(source, duration=0.4)
+                    audio = rec.listen(source, timeout=timeout, phrase_time_limit=phrase_time_limit)
+                wav_bytes = audio.get_wav_data()
+            except Exception as mic_exc:
+                if sd_error is not None:
+                    raise RuntimeError(
+                        f"Could not access microphone via sounddevice ({sd_error}) "
+                        f"or PyAudio ({mic_exc}). Check your microphone permissions and input device."
+                    ) from mic_exc
+                raise
+
         if self.groq_key:
             return self._transcribe_whisper(
                 wav_bytes,
@@ -182,7 +254,13 @@ class VoiceListener:
                 self.openai_key,
                 "whisper-1",
             )
-        return rec.recognize_google(audio)
+
+        import speech_recognition as sr
+
+        rec = sr.Recognizer()
+        with sr.AudioFile(io.BytesIO(wav_bytes)) as src:
+            audio_data = rec.record(src)
+        return rec.recognize_google(audio_data)
 
     @staticmethod
     def _transcribe_whisper(wav_bytes: bytes, url: str, api_key: str, model: str) -> str:

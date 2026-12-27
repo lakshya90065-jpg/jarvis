@@ -34,6 +34,25 @@ class LLMResponse:
     raw: Optional[Dict[str, Any]] = None
 
 
+KEY_HINTS: Dict[str, tuple[str, str]] = {
+    "openai": ("sk-", "OpenAI (https://platform.openai.com/api-keys)"),
+    "grok": ("xai-", "Grok/xAI (https://console.x.ai)"),
+    "gemini": ("AIza", "Gemini (https://aistudio.google.com/apikey)"),
+    "groq": ("gsk_", "Groq (https://console.groq.com/keys)"),
+}
+
+
+def detect_key_mismatch(provider: str, api_key: str) -> Optional[str]:
+    """Return a helpful hint if the key looks like it belongs to a different provider."""
+    for other, (prefix, label) in KEY_HINTS.items():
+        if other != provider and api_key.startswith(prefix):
+            return (
+                f"This looks like a {label} key placed in the '{provider}' box! "
+                f"Move it to '{other}' in API Keys & Voice."
+            )
+    return None
+
+
 class LLMRouter:
     """Routes chat + vision + tool-calling requests across OpenAI, Grok, Gemini, and Groq."""
 
@@ -65,7 +84,7 @@ class LLMRouter:
                 "XAI_API_KEY, GEMINI_API_KEY, or GROQ_API_KEY."
             )
 
-        last_error: Optional[Exception] = None
+        errors: List[str] = []
         for prov in candidates:
             model = (
                 self.config.vision_models.get(prov)
@@ -74,14 +93,41 @@ class LLMRouter:
             )
             if not model:
                 continue
+            key = self.config.get_key(prov)
             try:
                 return self._call_provider(prov, model, messages, tools, temperature)
             except Exception as exc:
-                last_error = exc
+                err_msg = str(exc)
+                hint = detect_key_mismatch(prov, key)
+                if hint:
+                    err_msg = f"{err_msg}\n  Hint: {hint}"
+                errors.append(err_msg)
                 if not self.config.auto_fallback:
-                    raise
+                    raise RuntimeError(err_msg) from exc
 
-        raise RuntimeError(f"All configured LLM providers failed. Last error: {last_error}")
+        joined = "\n- ".join(errors)
+        raise RuntimeError(f"All configured LLM providers failed:\n- {joined}")
+
+    def test_provider(self, provider: str) -> tuple[bool, str]:
+        """Verify a single provider's API key with a minimal request."""
+        key = self.config.get_key(provider)
+        if not key:
+            return False, "No key entered."
+        hint = detect_key_mismatch(provider, key)
+        if hint:
+            return False, hint
+        model = self.config.models.get(provider, "")
+        try:
+            self._call_provider(
+                provider,
+                model,
+                [{"role": "user", "content": "Reply with OK"}],
+                tools=None,
+                temperature=0.0,
+            )
+            return True, f"Connected ({model})"
+        except Exception as exc:
+            return False, str(exc)
 
     def _call_provider(
         self,

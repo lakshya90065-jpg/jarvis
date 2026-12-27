@@ -101,7 +101,12 @@ class JarvisConfig:
         path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
 
     def get_key(self, provider: str) -> str:
-        return (self.api_keys.get(provider) or "").strip()
+        raw = (self.api_keys.get(provider) or "").strip()
+        if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
+            raw = raw[1:-1].strip()
+        if raw.lower().startswith("bearer "):
+            raw = raw[7:].strip()
+        return raw
 
     def configured_providers(self) -> list[str]:
         return [p for p in ("openai", "grok", "gemini", "groq") if self.get_key(p)]

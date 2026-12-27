@@ -121,6 +121,36 @@ class TestJarvis(unittest.TestCase):
         acts = agent.memory.list_activities(limit=1)
         self.assertEqual(acts[0]["tools_used"], ["search_public_apis"])
 
+    def test_key_sanitization_and_mismatch_hint(self) -> None:
+        from jarvis.llm.router import detect_key_mismatch
+
+        cfg = JarvisConfig(
+            api_keys={"openai": '  "Bearer sk-abc123"  ', "grok": "gsk_wrong_box", "gemini": "", "groq": ""}
+        )
+        self.assertEqual(cfg.get_key("openai"), "sk-abc123")
+        hint = detect_key_mismatch("grok", cfg.get_key("grok"))
+        self.assertIsNotNone(hint)
+        self.assertIn("groq", hint.lower())
+
+        router = LLMRouter(cfg)
+        with patch.object(router, "_call_provider", side_effect=RuntimeError("HTTP 400 invalid key")):
+            with self.assertRaises(RuntimeError) as ctx:
+                router.chat([{"role": "user", "content": "hi"}])
+        msg = str(ctx.exception)
+        self.assertIn("Move it to 'groq'", msg)
+
+    def test_voice_listener_uses_sounddevice_without_pyaudio(self) -> None:
+        from jarvis.voice.tts import VoiceListener
+
+        listener = VoiceListener(groq_key="gsk_test")
+        with (
+            patch.object(VoiceListener, "_record_wav_sounddevice", return_value=b"RIFFfakewav"),
+            patch.object(VoiceListener, "_transcribe_whisper", return_value="hello jarvis") as mock_tr,
+        ):
+            text = listener.listen_once()
+        self.assertEqual(text, "hello jarvis")
+        mock_tr.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

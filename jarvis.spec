@@ -8,7 +8,10 @@ hiddenimports = [
     "pocket_tts",
     "sounddevice",
     "soundfile",
+    "speech_recognition",
+    "numpy",
     "scipy",
+    "scipy.io.wavfile",
     "mss",
     "PIL",
     "pyautogui",
@@ -16,7 +19,7 @@ hiddenimports = [
     "httpx",
 ]
 
-for pkg in ("customtkinter", "pocket_tts"):
+for pkg in ("customtkinter", "pocket_tts", "sounddevice"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

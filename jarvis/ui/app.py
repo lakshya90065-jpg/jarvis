@@ -266,7 +266,13 @@ def launch_gui() -> None:
 
     # === TAB 5: Settings ===
     key_entries = {}
-    for prov, label in [("openai", "OpenAI API Key"), ("grok", "Grok (xAI) API Key"), ("gemini", "Gemini API Key"), ("groq", "Groq API Key")]:
+    provider_labels = [
+        ("openai", "OpenAI API Key  (starts with sk-... — platform.openai.com)"),
+        ("grok", "Grok / xAI API Key  (starts with xai-... — console.x.ai, NOT Groq!)"),
+        ("gemini", "Gemini API Key  (starts with AIza... — aistudio.google.com)"),
+        ("groq", "Groq API Key  (starts with gsk_... — console.groq.com, NOT Grok!)"),
+    ]
+    for prov, label in provider_labels:
         lbl = ctk.CTkLabel(tab_settings, text=label) if use_ctk else tk.Label(tab_settings, text=label, bg="#111827", fg="white")
         lbl.pack(anchor="w", padx=14, pady=(8, 0))
         ent = ctk.CTkEntry(tab_settings, show="*") if use_ctk else tk.Entry(tab_settings, show="*")
@@ -283,17 +289,42 @@ def launch_gui() -> None:
     lbl_hint = ctk.CTkLabel(tab_settings, text=f"Premade voices: {', '.join(PREMADE_VOICES)}") if use_ctk else tk.Label(tab_settings, text=f"Premade: {', '.join(PREMADE_VOICES)}", bg="#111827", fg="#94a3b8")
     lbl_hint.pack(anchor="w", padx=14)
 
-    def save_settings() -> None:
+    def _apply_entries() -> None:
         for p, ent in key_entries.items():
             config.api_keys[p] = ent.get().strip()
         config.voice_name = voice_entry.get().strip() or "alba"
         agent.tts.set_voice(config.voice_name)
         config.save()
+
+    def save_settings() -> None:
+        _apply_entries()
         status_var.set("Settings saved!")
         messagebox.showinfo("JARVIS", "API keys and voice settings saved.")
 
-    btn_save = ctk.CTkButton(tab_settings, text="Save Settings", command=save_settings) if use_ctk else tk.Button(tab_settings, text="Save Settings", command=save_settings)
-    btn_save.pack(pady=14)
+    def test_keys() -> None:
+        _apply_entries()
+        status_var.set("Testing API keys...")
+
+        def worker() -> None:
+            lines = []
+            for p in ("openai", "grok", "gemini", "groq"):
+                if not config.get_key(p):
+                    lines.append(f"{p.upper()}: (not set)")
+                    continue
+                ok, msg = agent.router.test_provider(p)
+                lines.append(f"{p.upper()}: {'OK' if ok else 'FAIL'} — {msg}")
+            summary = "\n".join(lines)
+            root.after(0, lambda: status_var.set("API key test finished"))
+            root.after(0, lambda: messagebox.showinfo("API Key Test Results", summary))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    btn_row = ctk.CTkFrame(tab_settings) if use_ctk else tk.Frame(tab_settings, bg="#111827")
+    btn_row.pack(pady=14)
+    btn_save = ctk.CTkButton(btn_row, text="Save Settings", command=save_settings) if use_ctk else tk.Button(btn_row, text="Save Settings", command=save_settings)
+    btn_test = ctk.CTkButton(btn_row, text="Test API Keys", command=test_keys) if use_ctk else tk.Button(btn_row, text="Test API Keys", command=test_keys)
+    btn_save.pack(side="left", padx=8)
+    btn_test.pack(side="left", padx=8)
 
     # Status bar
     status_bar = ctk.CTkLabel(root, textvariable=status_var, anchor="w") if use_ctk else tk.Label(root, textvariable=status_var, anchor="w", bg="#1f2937", fg="#94a3b8")
