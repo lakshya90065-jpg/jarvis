@@ -235,6 +235,7 @@ class JarvisAgent:
         self.tts = PocketTTSEngine(
             voice_name=self.config.voice_name,
             enabled=self.config.voice_enabled,
+            status_callback=status_callback,
         )
         self.status_callback = status_callback
         self.history: List[Dict[str, Any]] = []

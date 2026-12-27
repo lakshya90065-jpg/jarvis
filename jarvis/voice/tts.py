@@ -25,11 +25,17 @@ PREMADE_VOICES = [
 
 
 class PocketTTSEngine:
-    """Non-blocking CPU-friendly TTS powered by kyutai-labs/pocket-tts."""
+    """Non-blocking CPU-friendly TTS powered by kyutai-labs/pocket-tts with Windows SAPI fallback."""
 
-    def __init__(self, voice_name: str = "alba", enabled: bool = True) -> None:
+    def __init__(
+        self,
+        voice_name: str = "alba",
+        enabled: bool = True,
+        status_callback: Optional[Callable[[str], None]] = None,
+    ) -> None:
         self.voice_name = voice_name
         self.enabled = enabled
+        self.status_callback = status_callback
         self._model = None
         self._voice_states: dict[str, object] = {}
         self._queue: queue.Queue[Optional[str]] = queue.Queue()
@@ -37,6 +43,13 @@ class PocketTTSEngine:
         self._lock = threading.Lock()
         self._available: Optional[bool] = None
         self._last_error: str = ""
+
+    def _emit_status(self, msg: str) -> None:
+        if self.status_callback:
+            try:
+                self.status_callback(msg)
+            except Exception:
+                pass
 
     def is_available(self) -> bool:
         if self._available is not None:
@@ -55,6 +68,7 @@ class PocketTTSEngine:
             if self._model is None:
                 from pocket_tts import TTSModel
 
+                self._emit_status("Loading Pocket-TTS model (first run may download weights)...")
                 self._model = TTSModel.load_model()
             if self.voice_name not in self._voice_states:
                 self._voice_states[self.voice_name] = (
@@ -78,6 +92,7 @@ class PocketTTSEngine:
                 self.speak_blocking(text)
             except Exception as exc:
                 self._last_error = str(exc)
+                self._emit_status(f"Voice error: {exc}")
             finally:
                 self._queue.task_done()
 
@@ -86,7 +101,6 @@ class PocketTTSEngine:
         if not self.enabled or not text.strip():
             return
         self.start()
-        # Keep spoken output concise if huge code/JSON blocks are present
         clean = self._clean_for_speech(text)
         if clean:
             self._queue.put(clean)
@@ -95,7 +109,6 @@ class PocketTTSEngine:
     def _clean_for_speech(text: str) -> str:
         import re
 
-        # Strip markdown code blocks so JARVIS doesn't read raw code aloud
         cleaned = re.sub(r"```[\s\S]*?```", " [code block] ", text)
         cleaned = re.sub(r"[`*_#>\[\]]", "", cleaned)
         cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -103,34 +116,77 @@ class PocketTTSEngine:
             cleaned = cleaned[:600].rsplit(" ", 1)[0] + "..."
         return cleaned
 
+    @staticmethod
+    def _speak_windows_sapi(text: str) -> bool:
+        """Fallback to built-in Windows speech synthesizer (zero downloads required)."""
+        if platform.system() != "Windows":
+            return False
+        import subprocess
+
+        safe_text = text.replace("'", "''").replace("\n", " ")
+        ps_cmd = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            f"$s.Speak('{safe_text}')"
+        )
+        try:
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_cmd],
+                timeout=30,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            return True
+        except Exception:
+            return False
+
     def speak_blocking(self, text: str) -> None:
-        """Synthesize and play audio synchronously using pocket-tts."""
+        """Synthesize and play audio using pocket-tts, falling back to Windows SAPI if needed."""
         if not self.enabled or not text.strip():
             return
+
         if not self.is_available():
+            self._emit_status(
+                f"Pocket-TTS unavailable ({self._last_error or 'not installed'}); using fallback voice."
+            )
+            self._speak_windows_sapi(text)
             return
 
-        self._ensure_loaded()
-        assert self._model is not None
-        state = self._voice_states[self.voice_name]
-        audio_tensor = self._model.generate_audio(state, text)
-        audio_np = audio_tensor.detach().cpu().numpy()
-        sample_rate = getattr(self._model, "sample_rate", 24000)
+        try:
+            self._ensure_loaded()
+            assert self._model is not None
+            state = self._voice_states[self.voice_name]
+            audio_tensor = self._model.generate_audio(state, text)
+            audio_np = audio_tensor.detach().cpu().numpy()
+            sample_rate = getattr(self._model, "sample_rate", 24000)
+        except Exception as exc:
+            self._last_error = str(exc)
+            self._emit_status(f"Pocket-TTS error: {exc} — using Windows voice fallback.")
+            self._speak_windows_sapi(text)
+            return
 
         try:
             import sounddevice as sd
 
             sd.play(audio_np, samplerate=sample_rate, blocking=True)
-        except Exception:
+        except Exception as exc:
+            self._last_error = str(exc)
             if platform.system() == "Windows":
+                import numpy as np
                 import scipy.io.wavfile
                 import winsound
 
+                # winsound requires 16-bit PCM WAV (float32 plays silently on Windows!)
+                pcm16 = np.clip(audio_np * 32767.0, -32768, 32767).astype(np.int16)
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                     tmp_path = tmp.name
-                scipy.io.wavfile.write(tmp_path, sample_rate, audio_np)
-                winsound.PlaySound(tmp_path, winsound.SND_FILENAME)
-                Path(tmp_path).unlink(missing_ok=True)
+                try:
+                    scipy.io.wavfile.write(tmp_path, sample_rate, pcm16)
+                    winsound.PlaySound(tmp_path, winsound.SND_FILENAME)
+                finally:
+                    Path(tmp_path).unlink(missing_ok=True)
+            else:
+                self._emit_status(f"Audio playback error: {exc}")
 
     def save_wav(self, text: str, output_path: str) -> Path:
         """Generate speech and save to a .wav file."""
