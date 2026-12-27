@@ -1,0 +1,70 @@
+"""Extended configuration for JARVIS v2 (adds Gmail & messaging accounts)."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from jarvis.config import JarvisConfig, get_app_dir
+
+
+@dataclass
+class JarvisV2Config(JarvisConfig):
+    gmail_address: str = ""
+    gmail_app_password: str = ""
+    default_country_code: str = "+91"
+    auto_fix_max_attempts: int = 5
+    auto_install_packages: bool = True
+
+    @classmethod
+    def config_path(cls) -> Path:
+        return get_app_dir() / "config_v2.json"
+
+    @classmethod
+    def load(cls) -> "JarvisV2Config":
+        # Start from v1 config if v2 config doesn't exist yet so user keeps their API keys!
+        v1 = JarvisConfig.load()
+        cfg = cls(
+            active_provider=v1.active_provider,
+            models=dict(v1.models),
+            vision_models=dict(v1.vision_models),
+            api_keys=dict(v1.api_keys),
+            voice_enabled=v1.voice_enabled,
+            voice_name=v1.voice_name,
+            stt_enabled=v1.stt_enabled,
+            safe_mode=v1.safe_mode,
+            max_agent_steps=v1.max_agent_steps,
+            auto_fallback=v1.auto_fallback,
+        )
+        path = cls.config_path()
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                cfg.active_provider = data.get("active_provider", cfg.active_provider)
+                cfg.models.update(data.get("models", {}))
+                cfg.vision_models.update(data.get("vision_models", {}))
+                cfg.api_keys.update(data.get("api_keys", {}))
+                cfg.voice_enabled = data.get("voice_enabled", cfg.voice_enabled)
+                cfg.voice_name = data.get("voice_name", cfg.voice_name)
+                cfg.stt_enabled = data.get("stt_enabled", cfg.stt_enabled)
+                cfg.safe_mode = data.get("safe_mode", cfg.safe_mode)
+                cfg.max_agent_steps = data.get("max_agent_steps", cfg.max_agent_steps)
+                cfg.auto_fallback = data.get("auto_fallback", cfg.auto_fallback)
+                cfg.gmail_address = data.get("gmail_address", cfg.gmail_address)
+                cfg.gmail_app_password = data.get("gmail_app_password", cfg.gmail_app_password)
+                cfg.default_country_code = data.get("default_country_code", cfg.default_country_code)
+                cfg.auto_fix_max_attempts = int(data.get("auto_fix_max_attempts", cfg.auto_fix_max_attempts))
+                cfg.auto_install_packages = bool(data.get("auto_install_packages", cfg.auto_install_packages))
+            except Exception:
+                pass
+
+        if not cfg.gmail_address and os.environ.get("JARVIS_GMAIL_ADDRESS"):
+            cfg.gmail_address = os.environ["JARVIS_GMAIL_ADDRESS"]
+        if not cfg.gmail_app_password and os.environ.get("JARVIS_GMAIL_APP_PASSWORD"):
+            cfg.gmail_app_password = os.environ["JARVIS_GMAIL_APP_PASSWORD"]
+        return cfg
+
+    def save(self) -> None:
+        self.config_path().write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
