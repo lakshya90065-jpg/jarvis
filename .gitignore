@@ -12,3 +12,7 @@ build/
 *.db
 config.json
 .env
+android/.gradle/
+android/build/
+android/app/build/
+*.apk

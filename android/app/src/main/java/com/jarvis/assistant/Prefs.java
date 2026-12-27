@@ -1,0 +1,84 @@
+package com.jarvis.assistant;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+public class Prefs {
+    private static final String PREF_NAME = "jarvis_prefs";
+    private final SharedPreferences sp;
+
+    public Prefs(Context ctx) {
+        this.sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static String cleanKey(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.length() >= 2 && s.charAt(0) == s.charAt(s.length() - 1)
+                && (s.charAt(0) == '"' || s.charAt(0) == '\'')) {
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        if (s.toLowerCase().startsWith("bearer ")) {
+            s = s.substring(7).trim();
+        }
+        return s;
+    }
+
+    public String getKey(String provider) {
+        return cleanKey(sp.getString("key_" + provider, ""));
+    }
+
+    public void setKey(String provider, String value) {
+        sp.edit().putString("key_" + provider, cleanKey(value)).apply();
+    }
+
+    public String getActiveProvider() {
+        return sp.getString("active_provider", "groq");
+    }
+
+    public void setActiveProvider(String provider) {
+        sp.edit().putString("active_provider", provider).apply();
+    }
+
+    public String getModel(String provider) {
+        String def;
+        switch (provider) {
+            case "openai": def = "gpt-4o"; break;
+            case "grok": def = "grok-3"; break;
+            case "gemini": def = "gemini-3.5-flash-lite"; break;
+            default: def = "openai/gpt-oss-120b"; break;
+        }
+        String m = sp.getString("model_" + provider, def);
+        if ("gemini-2.5-flash".equals(m)) return "gemini-3.5-flash-lite";
+        if ("llama-3.3-70b-versatile".equals(m)) return "openai/gpt-oss-120b";
+        return m;
+    }
+
+    public void setModel(String provider, String model) {
+        sp.edit().putString("model_" + provider, model).apply();
+    }
+
+    public boolean isVoiceEnabled() {
+        return sp.getBoolean("voice_enabled", true);
+    }
+
+    public void setVoiceEnabled(boolean enabled) {
+        sp.edit().putBoolean("voice_enabled", enabled).apply();
+    }
+
+    public String getCountryCode() {
+        return sp.getString("country_code", "+91");
+    }
+
+    public void setCountryCode(String cc) {
+        sp.edit().putString("country_code", cc.trim()).apply();
+    }
+
+    public String getPocketTtsUrl() {
+        return sp.getString("pocket_tts_url", "").trim();
+    }
+
+    public void setPocketTtsUrl(String url) {
+        sp.edit().putString("pocket_tts_url", url.trim()).apply();
+    }
+}
