@@ -1,0 +1,195 @@
+"""Kyutai Pocket TTS engine + optional Speech-to-Text listener for JARVIS."""
+
+from __future__ import annotations
+
+import io
+import platform
+import queue
+import tempfile
+import threading
+from pathlib import Path
+from typing import Callable, Optional
+
+import httpx
+
+PREMADE_VOICES = [
+    "alba",
+    "marius",
+    "javert",
+    "jean",
+    "fantine",
+    "cosette",
+    "eponine",
+    "azelma",
+]
+
+
+class PocketTTSEngine:
+    """Non-blocking CPU-friendly TTS powered by kyutai-labs/pocket-tts."""
+
+    def __init__(self, voice_name: str = "alba", enabled: bool = True) -> None:
+        self.voice_name = voice_name
+        self.enabled = enabled
+        self._model = None
+        self._voice_states: dict[str, object] = {}
+        self._queue: queue.Queue[Optional[str]] = queue.Queue()
+        self._worker: Optional[threading.Thread] = None
+        self._lock = threading.Lock()
+        self._available: Optional[bool] = None
+        self._last_error: str = ""
+
+    def is_available(self) -> bool:
+        if self._available is not None:
+            return self._available
+        try:
+            import pocket_tts  # noqa: F401
+
+            self._available = True
+        except Exception as exc:
+            self._available = False
+            self._last_error = str(exc)
+        return self._available
+
+    def _ensure_loaded(self) -> None:
+        with self._lock:
+            if self._model is None:
+                from pocket_tts import TTSModel
+
+                self._model = TTSModel.load_model()
+            if self.voice_name not in self._voice_states:
+                self._voice_states[self.voice_name] = (
+                    self._model.get_state_for_audio_prompt(self.voice_name)
+                )
+
+    def set_voice(self, voice_name: str) -> None:
+        self.voice_name = voice_name
+
+    def start(self) -> None:
+        if self._worker is None or not self._worker.is_alive():
+            self._worker = threading.Thread(target=self._run_loop, daemon=True)
+            self._worker.start()
+
+    def _run_loop(self) -> None:
+        while True:
+            text = self._queue.get()
+            if text is None:
+                break
+            try:
+                self.speak_blocking(text)
+            except Exception as exc:
+                self._last_error = str(exc)
+            finally:
+                self._queue.task_done()
+
+    def speak(self, text: str) -> None:
+        """Queue text to be spoken asynchronously."""
+        if not self.enabled or not text.strip():
+            return
+        self.start()
+        # Keep spoken output concise if huge code/JSON blocks are present
+        clean = self._clean_for_speech(text)
+        if clean:
+            self._queue.put(clean)
+
+    @staticmethod
+    def _clean_for_speech(text: str) -> str:
+        import re
+
+        # Strip markdown code blocks so JARVIS doesn't read raw code aloud
+        cleaned = re.sub(r"```[\s\S]*?```", " [code block] ", text)
+        cleaned = re.sub(r"[`*_#>\[\]]", "", cleaned)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if len(cleaned) > 600:
+            cleaned = cleaned[:600].rsplit(" ", 1)[0] + "..."
+        return cleaned
+
+    def speak_blocking(self, text: str) -> None:
+        """Synthesize and play audio synchronously using pocket-tts."""
+        if not self.enabled or not text.strip():
+            return
+        if not self.is_available():
+            return
+
+        self._ensure_loaded()
+        assert self._model is not None
+        state = self._voice_states[self.voice_name]
+        audio_tensor = self._model.generate_audio(state, text)
+        audio_np = audio_tensor.detach().cpu().numpy()
+        sample_rate = getattr(self._model, "sample_rate", 24000)
+
+        try:
+            import sounddevice as sd
+
+            sd.play(audio_np, samplerate=sample_rate, blocking=True)
+        except Exception:
+            if platform.system() == "Windows":
+                import scipy.io.wavfile
+                import winsound
+
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                    tmp_path = tmp.name
+                scipy.io.wavfile.write(tmp_path, sample_rate, audio_np)
+                winsound.PlaySound(tmp_path, winsound.SND_FILENAME)
+                Path(tmp_path).unlink(missing_ok=True)
+
+    def save_wav(self, text: str, output_path: str) -> Path:
+        """Generate speech and save to a .wav file."""
+        import scipy.io.wavfile
+
+        self._ensure_loaded()
+        assert self._model is not None
+        state = self._voice_states[self.voice_name]
+        audio_tensor = self._model.generate_audio(state, text)
+        audio_np = audio_tensor.detach().cpu().numpy()
+        sample_rate = getattr(self._model, "sample_rate", 24000)
+        out = Path(output_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        scipy.io.wavfile.write(str(out), sample_rate, audio_np)
+        return out
+
+    def stop(self) -> None:
+        if self._worker and self._worker.is_alive():
+            self._queue.put(None)
+
+
+class VoiceListener:
+    """Microphone Speech-to-Text using Groq/OpenAI Whisper or local fallback."""
+
+    def __init__(self, groq_key: str = "", openai_key: str = "") -> None:
+        self.groq_key = groq_key
+        self.openai_key = openai_key
+
+    def listen_once(self, timeout: int = 5, phrase_time_limit: int = 12) -> str:
+        import speech_recognition as sr
+
+        rec = sr.Recognizer()
+        with sr.Microphone() as source:
+            rec.adjust_for_ambient_noise(source, duration=0.4)
+            audio = rec.listen(source, timeout=timeout, phrase_time_limit=phrase_time_limit)
+
+        wav_bytes = audio.get_wav_data()
+        if self.groq_key:
+            return self._transcribe_whisper(
+                wav_bytes,
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                self.groq_key,
+                "whisper-large-v3-turbo",
+            )
+        if self.openai_key:
+            return self._transcribe_whisper(
+                wav_bytes,
+                "https://api.openai.com/v1/audio/transcriptions",
+                self.openai_key,
+                "whisper-1",
+            )
+        return rec.recognize_google(audio)
+
+    @staticmethod
+    def _transcribe_whisper(wav_bytes: bytes, url: str, api_key: str, model: str) -> str:
+        files = {"file": ("speech.wav", io.BytesIO(wav_bytes), "audio/wav")}
+        data = {"model": model}
+        headers = {"Authorization": f"Bearer {api_key}"}
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=headers, data=data, files=files)
+            resp.raise_for_status()
+            return resp.json().get("text", "").strip()
