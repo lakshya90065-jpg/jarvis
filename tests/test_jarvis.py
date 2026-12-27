@@ -152,5 +152,19 @@ class TestJarvis(unittest.TestCase):
         mock_tr.assert_called_once()
 
 
+    def test_deprecated_model_migration(self) -> None:
+        cfg_path = JarvisConfig.config_path()
+        cfg_path.write_text(
+            '{"models": {"gemini": "gemini-2.5-flash", "groq": "llama-3.3-70b-versatile"}, '
+            '"vision_models": {"gemini": "gemini-2.5-flash", "groq": "meta-llama/llama-4-scout-17b-16e-instruct"}}',
+            encoding="utf-8",
+        )
+        loaded = JarvisConfig.load()
+        self.assertEqual(loaded.models["gemini"], "gemini-3.5-flash-lite")
+        self.assertEqual(loaded.models["groq"], "openai/gpt-oss-120b")
+        self.assertEqual(loaded.vision_models["gemini"], "gemini-3.5-flash-lite")
+        self.assertEqual(loaded.vision_models["groq"], "qwen/qwen3.8-27b")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,15 +28,22 @@ def get_resource_path(relative_path: str) -> Path:
 DEFAULT_MODELS: Dict[str, str] = {
     "openai": "gpt-4o",
     "grok": "grok-3",
-    "gemini": "gemini-2.5-flash",
-    "groq": "llama-3.3-70b-versatile",
+    "gemini": "gemini-3.5-flash-lite",
+    "groq": "openai/gpt-oss-120b",
 }
 
 VISION_MODELS: Dict[str, str] = {
     "openai": "gpt-4o",
     "grok": "grok-2-vision-1212",
-    "gemini": "gemini-2.5-flash",
-    "groq": "meta-llama/llama-4-scout-17b-16e-instruct",
+    "gemini": "gemini-3.5-flash-lite",
+    "groq": "qwen/qwen3.8-27b",
+}
+
+DEPRECATED_MODEL_MIGRATIONS: Dict[str, str] = {
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
+    "meta-llama/llama-4-scout-17b-16e-instruct": "qwen/qwen3.8-27b",
+    "qwen/qwen3.6-27b": "qwen/qwen3.8-27b",
 }
 
 
@@ -81,6 +88,12 @@ class JarvisConfig:
                 cfg.safe_mode = data.get("safe_mode", cfg.safe_mode)
                 cfg.max_agent_steps = data.get("max_agent_steps", cfg.max_agent_steps)
                 cfg.auto_fallback = data.get("auto_fallback", cfg.auto_fallback)
+                for p, m in list(cfg.models.items()):
+                    if m in DEPRECATED_MODEL_MIGRATIONS:
+                        cfg.models[p] = DEPRECATED_MODEL_MIGRATIONS[m]
+                for p, m in list(cfg.vision_models.items()):
+                    if m in DEPRECATED_MODEL_MIGRATIONS:
+                        cfg.vision_models[p] = DEPRECATED_MODEL_MIGRATIONS[m]
             except Exception:
                 pass
 
