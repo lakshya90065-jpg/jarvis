@@ -439,7 +439,34 @@ def launch_gui_v2() -> None:
     sk_list.pack(fill="both", expand=True, padx=12, pady=8)
     refresh_sk()
 
-    # === TAB 6: API Keys & Accounts ===
+    # === TAB 6: API Keys & Accounts (scrollable inputs + pinned Save/Test buttons) ===
+    s_btns = ctk.CTkFrame(tab_settings) if use_ctk else tk.Frame(tab_settings, bg="#0f172a")
+    s_btns.pack(side="bottom", fill="x", padx=10, pady=8)
+
+    if use_ctk:
+        settings_scroll = ctk.CTkScrollableFrame(tab_settings)
+        settings_scroll.pack(side="top", fill="both", expand=True, padx=4, pady=(4, 0))
+    else:
+        _canvas = tk.Canvas(tab_settings, bg="#0f172a", highlightthickness=0)
+        _vsb = tk.Scrollbar(tab_settings, orient="vertical", command=_canvas.yview)
+        settings_scroll = tk.Frame(_canvas, bg="#0f172a")
+        settings_scroll.bind(
+            "<Configure>",
+            lambda _e: _canvas.configure(scrollregion=_canvas.bbox("all")),
+        )
+        _win = _canvas.create_window((0, 0), window=settings_scroll, anchor="nw")
+        _canvas.bind(
+            "<Configure>",
+            lambda e: _canvas.itemconfigure(_win, width=e.width),
+        )
+        _canvas.configure(yscrollcommand=_vsb.set)
+        _vsb.pack(side="right", fill="y")
+        _canvas.pack(side="left", fill="both", expand=True)
+        _canvas.bind_all(
+            "<MouseWheel>",
+            lambda e: _canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+        )
+
     key_entries = {}
     for prov, label in [
         ("groq", "Groq API Key (gsk_... — console.groq.com)"),
@@ -447,41 +474,41 @@ def launch_gui_v2() -> None:
         ("openai", "OpenAI API Key (sk-... — platform.openai.com)"),
         ("grok", "Grok / xAI API Key (xai-... — console.x.ai)"),
     ]:
-        (ctk.CTkLabel(tab_settings, text=label) if use_ctk else tk.Label(tab_settings, text=label, bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
-        ent = ctk.CTkEntry(tab_settings, show="*") if use_ctk else tk.Entry(tab_settings, show="*")
+        (ctk.CTkLabel(settings_scroll, text=label) if use_ctk else tk.Label(settings_scroll, text=label, bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+        ent = ctk.CTkEntry(settings_scroll, show="*") if use_ctk else tk.Entry(settings_scroll, show="*")
         ent.insert(0, config.api_keys.get(prov, ""))
         ent.pack(fill="x", padx=14, pady=2)
         key_entries[prov] = ent
 
-    (ctk.CTkLabel(tab_settings, text="Gmail Address (for IMAP/SMTP control)") if use_ctk else tk.Label(tab_settings, text="Gmail Address", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(8, 0))
-    gm_addr_ent = ctk.CTkEntry(tab_settings) if use_ctk else tk.Entry(tab_settings)
+    (ctk.CTkLabel(settings_scroll, text="Gmail Address (for IMAP/SMTP control)") if use_ctk else tk.Label(settings_scroll, text="Gmail Address", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(8, 0))
+    gm_addr_ent = ctk.CTkEntry(settings_scroll) if use_ctk else tk.Entry(settings_scroll)
     gm_addr_ent.insert(0, config.gmail_address)
     gm_addr_ent.pack(fill="x", padx=14, pady=2)
 
-    (ctk.CTkLabel(tab_settings, text="Gmail 16-char App Password (Google Account -> Security -> App passwords)") if use_ctk else tk.Label(tab_settings, text="Gmail App Password", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
-    gm_pw_ent = ctk.CTkEntry(tab_settings, show="*") if use_ctk else tk.Entry(tab_settings, show="*")
+    (ctk.CTkLabel(settings_scroll, text="Gmail 16-char App Password (Google Account -> Security -> App passwords)") if use_ctk else tk.Label(settings_scroll, text="Gmail App Password", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    gm_pw_ent = ctk.CTkEntry(settings_scroll, show="*") if use_ctk else tk.Entry(settings_scroll, show="*")
     gm_pw_ent.insert(0, config.gmail_app_password)
     gm_pw_ent.pack(fill="x", padx=14, pady=2)
 
-    (ctk.CTkLabel(tab_settings, text="YouTube Channel ID (UC...) or @handle") if use_ctk else tk.Label(tab_settings, text="YouTube Channel ID/@handle", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
-    yt_ch_ent = ctk.CTkEntry(tab_settings) if use_ctk else tk.Entry(tab_settings)
+    (ctk.CTkLabel(settings_scroll, text="YouTube Channel ID (UC...) or @handle") if use_ctk else tk.Label(settings_scroll, text="YouTube Channel ID/@handle", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    yt_ch_ent = ctk.CTkEntry(settings_scroll) if use_ctk else tk.Entry(settings_scroll)
     yt_ch_ent.insert(0, config.youtube_channel_id)
     yt_ch_ent.pack(fill="x", padx=14, pady=2)
 
-    (ctk.CTkLabel(tab_settings, text="YouTube Data API v3 Key (read stats/videos/comments)") if use_ctk else tk.Label(tab_settings, text="YouTube API Key", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
-    yt_key_ent = ctk.CTkEntry(tab_settings, show="*") if use_ctk else tk.Entry(tab_settings, show="*")
+    (ctk.CTkLabel(settings_scroll, text="YouTube Data API v3 Key (read stats/videos/comments)") if use_ctk else tk.Label(settings_scroll, text="YouTube API Key", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    yt_key_ent = ctk.CTkEntry(settings_scroll, show="*") if use_ctk else tk.Entry(settings_scroll, show="*")
     yt_key_ent.insert(0, config.youtube_api_key)
     yt_key_ent.pack(fill="x", padx=14, pady=2)
 
-    (ctk.CTkLabel(tab_settings, text="YouTube OAuth Access Token (optional: upload, edit titles, post comments)") if use_ctk else tk.Label(tab_settings, text="YouTube OAuth Token", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
-    yt_tok_ent = ctk.CTkEntry(tab_settings, show="*") if use_ctk else tk.Entry(tab_settings, show="*")
+    (ctk.CTkLabel(settings_scroll, text="YouTube OAuth Access Token (optional: upload, edit titles, post comments)") if use_ctk else tk.Label(settings_scroll, text="YouTube OAuth Token", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    yt_tok_ent = ctk.CTkEntry(settings_scroll, show="*") if use_ctk else tk.Entry(settings_scroll, show="*")
     yt_tok_ent.insert(0, config.youtube_access_token)
     yt_tok_ent.pack(fill="x", padx=14, pady=2)
 
-    (ctk.CTkLabel(tab_settings, text=f"Pocket-TTS Voice ({', '.join(PREMADE_VOICES[:4])}... or .wav path)") if use_ctk else tk.Label(tab_settings, text="Voice", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
-    voice_ent = ctk.CTkEntry(tab_settings) if use_ctk else tk.Entry(tab_settings)
+    (ctk.CTkLabel(settings_scroll, text=f"Pocket-TTS Voice ({', '.join(PREMADE_VOICES[:4])}... or .wav path)") if use_ctk else tk.Label(settings_scroll, text="Voice", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    voice_ent = ctk.CTkEntry(settings_scroll) if use_ctk else tk.Entry(settings_scroll)
     voice_ent.insert(0, config.voice_name)
-    voice_ent.pack(fill="x", padx=14, pady=2)
+    voice_ent.pack(fill="x", padx=14, pady=(2, 12))
 
     def _apply() -> None:
         for p, ent in key_entries.items():
@@ -498,27 +525,42 @@ def launch_gui_v2() -> None:
         config.save()
 
     def save_all() -> None:
-        _apply()
-        status_var.set("v2 settings saved!")
-        messagebox.showinfo("JARVIS v2", "Saved API keys, Gmail, YouTube, and voice settings.")
+        try:
+            _apply()
+            status_var.set("v2 settings saved!")
+            messagebox.showinfo("JARVIS v2", "Saved API keys, Gmail, YouTube, and voice settings.")
+        except Exception as exc:
+            status_var.set(f"Save failed: {exc}")
+            messagebox.showerror("JARVIS v2", f"Failed to save settings:\n{exc}")
 
     def test_all() -> None:
-        _apply()
+        try:
+            _apply()
+        except Exception as exc:
+            messagebox.showerror("JARVIS v2", f"Failed to save before test:\n{exc}")
+            return
+        status_var.set("Testing API keys...")
+
         def w() -> None:
-            lines = []
-            for p in ("groq", "gemini", "openai", "grok"):
-                if not config.get_key(p):
-                    lines.append(f"{p.upper()}: (not set)")
-                    continue
-                ok, msg = agent.router.test_provider(p)
-                lines.append(f"{p.upper()}: {'OK' if ok else 'FAIL'} — {msg}")
-            root.after(0, lambda: messagebox.showinfo("API Key Test", "\n".join(lines)))
+            try:
+                lines = []
+                for p in ("groq", "gemini", "openai", "grok"):
+                    if not config.get_key(p):
+                        lines.append(f"{p.upper()}: (not set)")
+                        continue
+                    ok, msg = agent.router.test_provider(p)
+                    lines.append(f"{p.upper()}: {'OK' if ok else 'FAIL'} — {msg}")
+                summary = "\n".join(lines)
+                root.after(0, lambda: status_var.set("API key test finished"))
+                root.after(0, lambda: messagebox.showinfo("API Key Test", summary))
+            except Exception as exc:
+                root.after(0, lambda: status_var.set(f"Test error: {exc}"))
+                root.after(0, lambda: messagebox.showerror("API Key Test Error", str(exc)))
+
         threading.Thread(target=w, daemon=True).start()
 
-    s_btns = ctk.CTkFrame(tab_settings) if use_ctk else tk.Frame(tab_settings, bg="#0f172a")
-    s_btns.pack(pady=10)
-    (ctk.CTkButton(s_btns, text="Save Settings", command=save_all) if use_ctk else tk.Button(s_btns, text="Save Settings", command=save_all)).pack(side="left", padx=6)
-    (ctk.CTkButton(s_btns, text="Test API Keys", command=test_all) if use_ctk else tk.Button(s_btns, text="Test API Keys", command=test_all)).pack(side="left", padx=6)
+    (ctk.CTkButton(s_btns, text="Save Settings", command=save_all) if use_ctk else tk.Button(s_btns, text="Save Settings", command=save_all)).pack(side="left", padx=8, pady=4)
+    (ctk.CTkButton(s_btns, text="Test API Keys", command=test_all) if use_ctk else tk.Button(s_btns, text="Test API Keys", command=test_all)).pack(side="left", padx=8, pady=4)
 
     (ctk.CTkLabel(root, textvariable=status_var, anchor="w") if use_ctk else tk.Label(root, textvariable=status_var, anchor="w", bg="#1e293b", fg="#94a3b8")).pack(fill="x", padx=12, pady=(0, 6))
     root.mainloop()
