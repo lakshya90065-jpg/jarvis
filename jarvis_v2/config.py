@@ -17,6 +17,9 @@ class JarvisV2Config(JarvisConfig):
     youtube_api_key: str = ""
     youtube_channel_id: str = ""
     youtube_access_token: str = ""
+    bridge_enabled: bool = False
+    bridge_port: int = 8765
+    bridge_token: str = ""
     default_country_code: str = "+91"
     auto_fix_max_attempts: int = 5
     auto_install_packages: bool = True
@@ -60,12 +63,19 @@ class JarvisV2Config(JarvisConfig):
                 cfg.youtube_api_key = data.get("youtube_api_key", cfg.youtube_api_key)
                 cfg.youtube_channel_id = data.get("youtube_channel_id", cfg.youtube_channel_id)
                 cfg.youtube_access_token = data.get("youtube_access_token", cfg.youtube_access_token)
+                cfg.bridge_enabled = bool(data.get("bridge_enabled", cfg.bridge_enabled))
+                cfg.bridge_port = int(data.get("bridge_port", cfg.bridge_port))
+                cfg.bridge_token = data.get("bridge_token", cfg.bridge_token)
                 cfg.default_country_code = data.get("default_country_code", cfg.default_country_code)
                 cfg.auto_fix_max_attempts = int(data.get("auto_fix_max_attempts", cfg.auto_fix_max_attempts))
                 cfg.auto_install_packages = bool(data.get("auto_install_packages", cfg.auto_install_packages))
             except Exception:
                 pass
 
+        if not cfg.bridge_token:
+            import secrets
+
+            cfg.bridge_token = secrets.token_hex(8)
         if not cfg.gmail_address and os.environ.get("JARVIS_GMAIL_ADDRESS"):
             cfg.gmail_address = os.environ["JARVIS_GMAIL_ADDRESS"]
         if not cfg.gmail_app_password and os.environ.get("JARVIS_GMAIL_APP_PASSWORD"):

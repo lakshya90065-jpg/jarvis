@@ -25,6 +25,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -145,6 +146,7 @@ public class MainActivity extends Activity {
             addTab(tabRow, "Auto-Fix", buildAutoFixTab());
             addTab(tabRow, "Apps", buildAppsTab());
             addTab(tabRow, "YouTube", buildYouTubeTab());
+            addTab(tabRow, "PC Link", buildPcLinkTab());
         }
         addTab(tabRow, "Teach", buildTeachTab());
         addTab(tabRow, "APIs", buildApisTab());
@@ -503,6 +505,126 @@ public class MainActivity extends Activity {
         }));
 
         col.addView(out);
+        sv.addView(col);
+        return sv;
+    }
+
+    private View buildPcLinkTab() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(24, 20, 24, 20);
+
+        PcBridgeClient bridge = new PcBridgeClient(prefs);
+        col.addView(makeTitle("PC <-> Phone Bridge (JARVIS-v2.exe)"));
+
+        EditText urlIn = makeSingleInput("PC URL (e.g. http://192.168.1.5:8765)");
+        urlIn.setText(prefs.getPcBridgeUrl());
+        EditText tokIn = makePasswordInput("Pairing Token (from PC 'Phone Link' tab)", prefs.getPcBridgeToken());
+        col.addView(urlIn);
+        col.addView(tokIn);
+
+        TextView out = new TextView(this);
+        out.setTextColor(TEXT_MAIN);
+        out.setTextSize(13);
+        out.setTextIsSelectable(true);
+        out.setPadding(8, 12, 8, 12);
+
+        ImageView screenView = new ImageView(this);
+        screenView.setAdjustViewBounds(true);
+        screenView.setPadding(0, 8, 0, 12);
+
+        Runnable saveBridge = () -> {
+            prefs.setPcBridgeUrl(urlIn.getText().toString());
+            prefs.setPcBridgeToken(tokIn.getText().toString());
+        };
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(makeSmallBtn("Connect", v -> {
+            saveBridge.run();
+            setStatus("Connecting to PC...");
+            out.setText("Checking PC bridge...");
+            executor.execute(() -> {
+                try {
+                    String s = bridge.checkStatus();
+                    runOnUiThread(() -> { out.setText(s); setStatus("PC connected!"); toast("Connected!"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("PC link failed"); });
+                }
+            });
+        }));
+        row.addView(makeSmallBtn("PC Screen", v -> {
+            saveBridge.run();
+            setStatus("Fetching PC screen...");
+            executor.execute(() -> {
+                try {
+                    Bitmap bmp = bridge.fetchPcScreen();
+                    runOnUiThread(() -> {
+                        screenView.setImageBitmap(bmp);
+                        out.setText("Live PC screenshot updated.");
+                        setStatus("PC screen loaded");
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("Screen failed"); });
+                }
+            });
+        }));
+        row.addView(makeSmallBtn("Sync", v -> {
+            saveBridge.run();
+            setStatus("Syncing memory...");
+            executor.execute(() -> {
+                try {
+                    String s = bridge.syncMemory(memoryDb);
+                    runOnUiThread(() -> { out.setText(s); toast(s); setStatus("Synced!"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("Sync failed"); });
+                }
+            });
+        }));
+        col.addView(row);
+
+        EditText cmdIn = makeSingleInput("Command to run on PC (e.g. open Chrome, check Gmail, upload video...)");
+        col.addView(cmdIn);
+
+        col.addView(makePrimaryBtn("Run Command on PC", v -> {
+            saveBridge.run();
+            String msg = cmdIn.getText().toString().trim();
+            if (msg.isEmpty()) { toast("Enter a command first."); return; }
+            setStatus("Running on PC...");
+            out.setText("Waiting for PC...");
+            executor.execute(() -> {
+                try {
+                    String reply = bridge.runOnPc(msg, false);
+                    runOnUiThread(() -> {
+                        out.setText(reply);
+                        setStatus("PC replied");
+                        speak(reply);
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("PC command failed"); });
+                }
+            });
+        }));
+
+        col.addView(makePrimaryBtn("Run Auto-Fix Command on PC", v -> {
+            saveBridge.run();
+            String cmd = cmdIn.getText().toString().trim();
+            if (cmd.isEmpty()) { toast("Enter command (e.g. python app.py)"); return; }
+            setStatus("Auto-fixing on PC...");
+            out.setText("Running Auto-Fix on PC...");
+            executor.execute(() -> {
+                try {
+                    String reply = bridge.runAutofixOnPc(cmd);
+                    runOnUiThread(() -> { out.setText(reply); setStatus("Auto-Fix finished"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("Auto-Fix failed"); });
+                }
+            });
+        }));
+
+        col.addView(out);
+        col.addView(screenView);
         sv.addView(col);
         return sv;
     }

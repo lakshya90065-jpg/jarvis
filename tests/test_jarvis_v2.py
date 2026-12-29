@@ -127,6 +127,60 @@ class TestJarvisV2(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertIn("UC12345/videos", res["url"])
 
+    def test_pc_bridge_server_auth_and_sync(self) -> None:
+        import httpx
+
+        from jarvis_v2.bridge import PcBridgeServer
+
+        cfg = JarvisV2Config(voice_enabled=False, bridge_token="secret123")
+        agent = JarvisV2Agent(config=cfg)
+        agent.memory.teach_skill("pc_skill", "PC Skill", "Run pytest")
+        bridge = PcBridgeServer(agent=agent, host="127.0.0.1", port=0, token="secret123")
+        info = bridge.start()
+        self.assertTrue(info["ok"])
+        base = f"http://127.0.0.1:{bridge.port}"
+        try:
+            # /health works without token
+            r_health = httpx.get(f"{base}/health", timeout=5)
+            self.assertEqual(r_health.status_code, 200)
+
+            # /api/status rejects missing token
+            r_unauth = httpx.get(f"{base}/api/status", timeout=5)
+            self.assertEqual(r_unauth.status_code, 401)
+
+            headers = {"X-Jarvis-Token": "secret123"}
+            r_status = httpx.get(f"{base}/api/status", headers=headers, timeout=5)
+            self.assertEqual(r_status.status_code, 200)
+            self.assertEqual(r_status.json()["skills_count"], 1)
+
+            # /api/sync merges phone skill into PC and returns combined list
+            r_sync = httpx.post(
+                f"{base}/api/sync",
+                headers=headers,
+                json={
+                    "skills": [{"name": "phone_skill", "instructions": "Say hi"}],
+                    "facts": [{"key": "city", "value": "Mumbai"}],
+                },
+                timeout=5,
+            )
+            self.assertEqual(r_sync.status_code, 200)
+            names = {s["name"] for s in r_sync.json()["skills"]}
+            self.assertEqual(names, {"pc_skill", "phone_skill"})
+            self.assertEqual(r_sync.json()["facts"][0]["value"], "Mumbai")
+
+            # /api/chat forwards command to PC agent
+            with patch.object(agent, "run", return_value="Done on PC"):
+                r_chat = httpx.post(
+                    f"{base}/api/chat",
+                    headers=headers,
+                    json={"message": "open notepad"},
+                    timeout=5,
+                )
+            self.assertEqual(r_chat.status_code, 200)
+            self.assertEqual(r_chat.json()["reply"], "Done on PC")
+        finally:
+            bridge.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

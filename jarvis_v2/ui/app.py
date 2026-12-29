@@ -92,6 +92,7 @@ def launch_gui_v2() -> None:
         tab_gmail = tabs.add("Gmail")
         tab_social = tabs.add("WhatsApp & Instagram")
         tab_youtube = tabs.add("YouTube")
+        tab_phone = tabs.add("Phone Link")
         tab_teach = tabs.add("Teach")
         tab_settings = tabs.add("API Keys & Accounts")
     else:
@@ -104,6 +105,7 @@ def launch_gui_v2() -> None:
         tab_gmail = tk.Frame(tabs, bg="#0f172a")
         tab_social = tk.Frame(tabs, bg="#0f172a")
         tab_youtube = tk.Frame(tabs, bg="#0f172a")
+        tab_phone = tk.Frame(tabs, bg="#0f172a")
         tab_teach = tk.Frame(tabs, bg="#0f172a")
         tab_settings = tk.Frame(tabs, bg="#0f172a")
         tabs.add(tab_chat, text="Chat & Control")
@@ -111,6 +113,7 @@ def launch_gui_v2() -> None:
         tabs.add(tab_gmail, text="Gmail")
         tabs.add(tab_social, text="WhatsApp & Instagram")
         tabs.add(tab_youtube, text="YouTube")
+        tabs.add(tab_phone, text="Phone Link")
         tabs.add(tab_teach, text="Teach")
         tabs.add(tab_settings, text="API Keys & Accounts")
 
@@ -356,6 +359,61 @@ def launch_gui_v2() -> None:
 
     (ctk.CTkButton(yt_act, text="Post Comment", command=yt_comment) if use_ctk else tk.Button(yt_act, text="Post Comment", command=yt_comment)).pack(side="left", padx=3)
     (ctk.CTkButton(yt_act, text="Update Title", command=yt_retitle) if use_ctk else tk.Button(yt_act, text="Update Title", command=yt_retitle)).pack(side="left", padx=3)
+
+    # === TAB 4c: Phone Link (PC <-> Android Bridge) ===
+    from jarvis_v2.bridge import PcBridgeServer, generate_bridge_token, get_local_ip
+
+    ph_log = ctk.CTkTextbox(tab_phone, font=("Consolas", 12)) if use_ctk else tk.Text(tab_phone)
+
+    def _log_bridge(msg: str) -> None:
+        root.after(0, lambda: (ph_log.insert("end", msg + "\n"), ph_log.see("end")))
+
+    bridge = PcBridgeServer(
+        agent=agent,
+        port=config.bridge_port,
+        token=config.bridge_token,
+        log_callback=_log_bridge,
+    )
+
+    ph_info = tk.StringVar(
+        value=f"Phone URL: http://{get_local_ip()}:{config.bridge_port}   |   Pairing Token: {config.bridge_token}"
+    )
+    (ctk.CTkLabel(tab_phone, textvariable=ph_info, font=("Consolas", 13, "bold")) if use_ctk else tk.Label(tab_phone, textvariable=ph_info, bg="#0f172a", fg="#38bdf8")).pack(anchor="w", padx=14, pady=(12, 4))
+    (ctk.CTkLabel(tab_phone, text="Enter this URL and Token in JARVIS-v2.apk → 'PC Link' tab (same Wi-Fi network).") if use_ctk else tk.Label(tab_phone, text="Enter this URL and Token in JARVIS-v2.apk -> PC Link tab.", bg="#0f172a", fg="#94a3b8")).pack(anchor="w", padx=14, pady=(0, 8))
+
+    ph_btns = ctk.CTkFrame(tab_phone) if use_ctk else tk.Frame(tab_phone, bg="#0f172a")
+    ph_btns.pack(anchor="w", padx=14, pady=4)
+
+    def start_bridge() -> None:
+        res = bridge.start()
+        if res.get("ok"):
+            config.bridge_enabled = True
+            config.save()
+            status_var.set(f"Phone Bridge ON: {res['url']}")
+        else:
+            messagebox.showerror("Phone Bridge", f"Failed to start: {res.get('error')}")
+
+    def stop_bridge() -> None:
+        bridge.stop()
+        config.bridge_enabled = False
+        config.save()
+        status_var.set("Phone Bridge OFF")
+
+    def regen_token() -> None:
+        new_tok = generate_bridge_token()
+        config.bridge_token = new_tok
+        bridge.token = new_tok
+        config.save()
+        ph_info.set(f"Phone URL: http://{get_local_ip()}:{bridge.port}   |   Pairing Token: {new_tok}")
+        _log_bridge(f"Generated new pairing token: {new_tok}")
+
+    (ctk.CTkButton(ph_btns, text="Start Bridge", command=start_bridge) if use_ctk else tk.Button(ph_btns, text="Start Bridge", command=start_bridge)).pack(side="left", padx=4)
+    (ctk.CTkButton(ph_btns, text="Stop Bridge", command=stop_bridge) if use_ctk else tk.Button(ph_btns, text="Stop Bridge", command=stop_bridge)).pack(side="left", padx=4)
+    (ctk.CTkButton(ph_btns, text="New Token", command=regen_token) if use_ctk else tk.Button(ph_btns, text="New Token", command=regen_token)).pack(side="left", padx=4)
+    ph_log.pack(fill="both", expand=True, padx=14, pady=8)
+
+    if config.bridge_enabled:
+        start_bridge()
 
     # === TAB 5: Teach ===
     sk_name = ctk.CTkEntry(tab_teach, placeholder_text="Skill name") if use_ctk else tk.Entry(tab_teach)

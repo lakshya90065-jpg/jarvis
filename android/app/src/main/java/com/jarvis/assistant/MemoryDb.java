@@ -85,4 +85,62 @@ public class MemoryDb extends SQLiteOpenHelper {
         }
         return sb.toString().trim();
     }
+
+    public org.json.JSONObject exportSyncPayload() throws org.json.JSONException {
+        org.json.JSONArray skills = new org.json.JSONArray();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT name, instructions FROM skills", null)) {
+            while (c.moveToNext()) {
+                org.json.JSONObject obj = new org.json.JSONObject();
+                obj.put("name", c.getString(0));
+                obj.put("instructions", c.getString(1));
+                skills.put(obj);
+            }
+        }
+        org.json.JSONArray facts = new org.json.JSONArray();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT key_name, value_text FROM facts", null)) {
+            while (c.moveToNext()) {
+                org.json.JSONObject obj = new org.json.JSONObject();
+                obj.put("key", c.getString(0));
+                obj.put("value", c.getString(1));
+                facts.put(obj);
+            }
+        }
+        org.json.JSONObject root = new org.json.JSONObject();
+        root.put("skills", skills);
+        root.put("facts", facts);
+        return root;
+    }
+
+    public int mergeSyncPayload(org.json.JSONObject root) {
+        int count = 0;
+        org.json.JSONArray skills = root.optJSONArray("skills");
+        if (skills != null) {
+            for (int i = 0; i < skills.length(); i++) {
+                org.json.JSONObject s = skills.optJSONObject(i);
+                if (s != null) {
+                    String n = s.optString("name", "").trim();
+                    String inst = s.optString("instructions", "").trim();
+                    if (!n.isEmpty() && !inst.isEmpty()) {
+                        teachSkill(n, inst);
+                        count++;
+                    }
+                }
+            }
+        }
+        org.json.JSONArray facts = root.optJSONArray("facts");
+        if (facts != null) {
+            for (int i = 0; i < facts.length(); i++) {
+                org.json.JSONObject f = facts.optJSONObject(i);
+                if (f != null) {
+                    String k = f.optString("key", "").trim();
+                    String v = f.optString("value", "").trim();
+                    if (!k.isEmpty() && !v.isEmpty()) {
+                        learnFact(k, v);
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
+    }
 }

@@ -105,4 +105,24 @@ public class Prefs {
     public void setYoutubeAccessToken(String token) {
         sp.edit().putString("youtube_access_token", cleanKey(token)).apply();
     }
+
+    public String getPcBridgeUrl() {
+        String u = sp.getString("pc_bridge_url", "").trim();
+        while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+        return u;
+    }
+
+    public void setPcBridgeUrl(String url) {
+        String u = url == null ? "" : url.trim();
+        while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+        sp.edit().putString("pc_bridge_url", u).apply();
+    }
+
+    public String getPcBridgeToken() {
+        return sp.getString("pc_bridge_token", "").trim();
+    }
+
+    public void setPcBridgeToken(String token) {
+        sp.edit().putString("pc_bridge_token", token == null ? "" : token.trim()).apply();
+    }
 }
