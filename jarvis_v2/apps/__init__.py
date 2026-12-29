@@ -2,5 +2,6 @@
 
 from .gmail import GmailController
 from .social import SocialAppController
+from .youtube import YouTubeController
 
-__all__ = ["GmailController", "SocialAppController"]
+__all__ = ["GmailController", "SocialAppController", "YouTubeController"]

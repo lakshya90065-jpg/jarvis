@@ -144,6 +144,7 @@ public class MainActivity extends Activity {
         if (BuildConfig.IS_V2) {
             addTab(tabRow, "Auto-Fix", buildAutoFixTab());
             addTab(tabRow, "Apps", buildAppsTab());
+            addTab(tabRow, "YouTube", buildYouTubeTab());
         }
         addTab(tabRow, "Teach", buildTeachTab());
         addTab(tabRow, "APIs", buildApisTab());
@@ -407,6 +408,105 @@ public class MainActivity extends Activity {
         return sv;
     }
 
+    private View buildYouTubeTab() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(24, 20, 24, 20);
+
+        YouTubeController yt = new YouTubeController(prefs);
+        col.addView(makeTitle("YouTube Channel Control"));
+
+        TextView out = new TextView(this);
+        out.setTextColor(TEXT_MAIN);
+        out.setTextSize(13);
+        out.setTextIsSelectable(true);
+        out.setPadding(8, 12, 8, 16);
+
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(makeSmallBtn("Stats", v -> {
+            setStatus("Loading channel stats...");
+            out.setText("Loading...");
+            executor.execute(() -> {
+                try {
+                    String s = yt.getChannelSummary();
+                    runOnUiThread(() -> { out.setText(s); setStatus("YouTube stats loaded"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("YouTube error"); });
+                }
+            });
+        }));
+        row1.addView(makeSmallBtn("Videos", v -> {
+            setStatus("Loading recent videos...");
+            out.setText("Loading...");
+            executor.execute(() -> {
+                try {
+                    String s = yt.listRecentVideos(10);
+                    runOnUiThread(() -> { out.setText(s); setStatus("Videos loaded"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("YouTube error"); });
+                }
+            });
+        }));
+        row1.addView(makeSmallBtn("Studio", v -> openUrl("https://studio.youtube.com/")));
+        row1.addView(makeSmallBtn("Upload", v -> openUrl("https://www.youtube.com/upload")));
+        col.addView(row1);
+
+        EditText vidIn = makeSingleInput("Video ID (for comments or title edit)");
+        EditText txtIn = makeSingleInput("New title OR comment text");
+        col.addView(vidIn);
+        col.addView(txtIn);
+
+        col.addView(makePrimaryBtn("Read Comments", v -> {
+            String vid = vidIn.getText().toString().trim();
+            if (vid.isEmpty()) { toast("Enter a Video ID"); return; }
+            setStatus("Loading comments...");
+            executor.execute(() -> {
+                try {
+                    String s = yt.listComments(vid, 15);
+                    runOnUiThread(() -> { out.setText(s); setStatus("Comments loaded"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("YouTube error"); });
+                }
+            });
+        }));
+
+        col.addView(makePrimaryBtn("Post Comment (OAuth Token)", v -> {
+            String vid = vidIn.getText().toString().trim();
+            String txt = txtIn.getText().toString().trim();
+            if (vid.isEmpty() || txt.isEmpty()) { toast("Enter Video ID and comment text"); return; }
+            setStatus("Posting comment...");
+            executor.execute(() -> {
+                try {
+                    String s = yt.postComment(vid, txt);
+                    runOnUiThread(() -> { out.setText(s); toast(s); setStatus("Comment posted"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("YouTube error"); });
+                }
+            });
+        }));
+
+        col.addView(makePrimaryBtn("Update Video Title (OAuth Token)", v -> {
+            String vid = vidIn.getText().toString().trim();
+            String txt = txtIn.getText().toString().trim();
+            if (vid.isEmpty() || txt.isEmpty()) { toast("Enter Video ID and new title"); return; }
+            setStatus("Updating video title...");
+            executor.execute(() -> {
+                try {
+                    String s = yt.updateVideoTitle(vid, txt);
+                    runOnUiThread(() -> { out.setText(s); toast(s); setStatus("Title updated"); });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { out.setText("Error: " + e.getMessage()); setStatus("YouTube error"); });
+                }
+            });
+        }));
+
+        col.addView(out);
+        sv.addView(col);
+        return sv;
+    }
+
     private View buildSettingsTab() {
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
@@ -423,6 +523,11 @@ public class MainActivity extends Activity {
         EditText ttsUrlIn = makeSingleInput("Optional Pocket-TTS server URL (blank = Android TTS)");
         ttsUrlIn.setText(prefs.getPocketTtsUrl());
 
+        EditText ytChIn = makeSingleInput("YouTube Channel ID (UC...) or @handle");
+        ytChIn.setText(prefs.getYoutubeChannelId());
+        EditText ytKeyIn = makePasswordInput("YouTube Data API v3 Key (read stats/videos/comments)", prefs.getYoutubeApiKey());
+        EditText ytTokIn = makePasswordInput("YouTube OAuth Token (optional: post comments/edit titles)", prefs.getYoutubeAccessToken());
+
         Runnable save = () -> {
             prefs.setKey("groq", groqIn.getText().toString());
             prefs.setKey("gemini", geminiIn.getText().toString());
@@ -430,6 +535,9 @@ public class MainActivity extends Activity {
             prefs.setKey("grok", grokIn.getText().toString());
             prefs.setCountryCode(ccIn.getText().toString());
             prefs.setPocketTtsUrl(ttsUrlIn.getText().toString());
+            prefs.setYoutubeChannelId(ytChIn.getText().toString());
+            prefs.setYoutubeApiKey(ytKeyIn.getText().toString());
+            prefs.setYoutubeAccessToken(ytTokIn.getText().toString());
         };
 
         Button saveBtn = makePrimaryBtn("Save Settings", v -> {
@@ -462,6 +570,9 @@ public class MainActivity extends Activity {
         col.addView(grokIn);
         col.addView(ccIn);
         col.addView(ttsUrlIn);
+        col.addView(ytChIn);
+        col.addView(ytKeyIn);
+        col.addView(ytTokIn);
         col.addView(saveBtn);
         col.addView(testBtn);
         sv.addView(col);

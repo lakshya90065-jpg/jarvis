@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional
 
 from jarvis.agent import JARVIS_TOOLS, JarvisAgent, _tool_def
-from jarvis_v2.apps import GmailController, SocialAppController
+from jarvis_v2.apps import GmailController, SocialAppController, YouTubeController
 from jarvis_v2.coder import AutoCodeFixer
 from jarvis_v2.config import JarvisV2Config
 
@@ -112,6 +112,75 @@ V2_EXTRA_TOOLS: List[Dict[str, Any]] = [
         },
         required=["app_name"],
     ),
+    _tool_def(
+        "youtube_channel_info",
+        "Get YouTube channel stats (title, handle, subscribers, total views, video count).",
+        {"channel_id_or_handle": {"type": "string", "default": ""}},
+    ),
+    _tool_def(
+        "youtube_list_videos",
+        "List recent uploaded videos on your YouTube channel with views, likes, and comments.",
+        {
+            "max_results": {"type": "integer", "default": 10},
+            "channel_id_or_handle": {"type": "string", "default": ""},
+        },
+    ),
+    _tool_def(
+        "youtube_list_comments",
+        "List recent comments on a YouTube video.",
+        {
+            "video_id": {"type": "string"},
+            "max_results": {"type": "integer", "default": 15},
+        },
+        required=["video_id"],
+    ),
+    _tool_def(
+        "youtube_post_comment",
+        "Post a top-level comment on a YouTube video (requires OAuth Access Token).",
+        {
+            "video_id": {"type": "string"},
+            "text": {"type": "string"},
+        },
+        required=["video_id", "text"],
+    ),
+    _tool_def(
+        "youtube_reply_comment",
+        "Reply to an existing YouTube comment (requires OAuth Access Token).",
+        {
+            "parent_comment_id": {"type": "string"},
+            "text": {"type": "string"},
+        },
+        required=["parent_comment_id", "text"],
+    ),
+    _tool_def(
+        "youtube_update_video",
+        "Update a YouTube video's title, description, tags, or privacy status (requires OAuth Access Token).",
+        {
+            "video_id": {"type": "string"},
+            "title": {"type": "string"},
+            "description": {"type": "string"},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "privacy_status": {"type": "string", "enum": ["public", "unlisted", "private"]},
+        },
+        required=["video_id"],
+    ),
+    _tool_def(
+        "youtube_upload_video",
+        "Upload a local video file to your YouTube channel (requires OAuth Access Token).",
+        {
+            "file_path": {"type": "string"},
+            "title": {"type": "string"},
+            "description": {"type": "string", "default": ""},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "privacy_status": {"type": "string", "enum": ["public", "unlisted", "private"], "default": "private"},
+        },
+        required=["file_path", "title"],
+    ),
+    _tool_def(
+        "youtube_open_studio",
+        "Open YouTube Studio (studio, videos, analytics, comments, upload, channel).",
+        {"section": {"type": "string", "default": "studio"}},
+    ),
 ]
 
 
@@ -143,6 +212,13 @@ class JarvisV2Agent(JarvisAgent):
         )
         self.social = SocialAppController(
             default_country_code=self.v2_config.default_country_code,
+            safe_mode=self.v2_config.safe_mode,
+            confirm_callback=confirm_callback,
+        )
+        self.youtube = YouTubeController(
+            api_key=self.v2_config.youtube_api_key,
+            channel_id=self.v2_config.youtube_channel_id,
+            access_token=self.v2_config.youtube_access_token,
             safe_mode=self.v2_config.safe_mode,
             confirm_callback=confirm_callback,
         )
@@ -192,6 +268,52 @@ class JarvisV2Agent(JarvisAgent):
             return self.social.instagram_prepare_dm(args["username"], args["message"]), None
         if name == "open_social_app":
             return self.social.open_social_app(args["app_name"], args.get("custom_url", "")), None
+        if name == "youtube_channel_info":
+            return self.youtube.get_channel_info(args.get("channel_id_or_handle", "")), None
+        if name == "youtube_list_videos":
+            return (
+                self.youtube.list_videos(
+                    max_results=int(args.get("max_results", 10)),
+                    channel_id_or_handle=args.get("channel_id_or_handle", ""),
+                ),
+                None,
+            )
+        if name == "youtube_list_comments":
+            return (
+                self.youtube.list_comments(
+                    video_id=args["video_id"],
+                    max_results=int(args.get("max_results", 15)),
+                ),
+                None,
+            )
+        if name == "youtube_post_comment":
+            return self.youtube.post_comment(args["video_id"], args["text"]), None
+        if name == "youtube_reply_comment":
+            return self.youtube.reply_to_comment(args["parent_comment_id"], args["text"]), None
+        if name == "youtube_update_video":
+            return (
+                self.youtube.update_video(
+                    video_id=args["video_id"],
+                    title=args.get("title"),
+                    description=args.get("description"),
+                    tags=args.get("tags"),
+                    privacy_status=args.get("privacy_status"),
+                ),
+                None,
+            )
+        if name == "youtube_upload_video":
+            return (
+                self.youtube.upload_video(
+                    file_path=args["file_path"],
+                    title=args["title"],
+                    description=args.get("description", ""),
+                    tags=args.get("tags"),
+                    privacy_status=args.get("privacy_status", "private"),
+                ),
+                None,
+            )
+        if name == "youtube_open_studio":
+            return self.youtube.open_studio(args.get("section", "studio")), None
 
         return super()._execute_tool(name, args)
 
@@ -213,6 +335,7 @@ class JarvisV2Agent(JarvisAgent):
                 + "\n5. AUTO-FIX CODE: Use `auto_fix_code` or `diagnose_error` to fix any Python/JS/build/test error automatically (creates .jarvis.bak backups and installs missing packages)."
                 + "\n6. GMAIL: Use `gmail_list_emails`, `gmail_search_emails`, `gmail_read_email`, `gmail_send_email`, `gmail_reply_email`."
                 + "\n7. WHATSAPP, INSTAGRAM & APPS: Use `whatsapp_send_message`, `instagram_open`, `instagram_open_profile`, `instagram_prepare_dm`, and `open_social_app` (Telegram, Discord, X, LinkedIn, YouTube, etc.)."
+                + "\n8. YOUTUBE CHANNEL: Use `youtube_channel_info`, `youtube_list_videos`, `youtube_list_comments`, `youtube_post_comment`, `youtube_reply_comment`, `youtube_update_video`, `youtube_upload_video`, and `youtube_open_studio`."
             )
             return super().run(user_input, include_screen=include_screen, speak_reply=speak_reply)
         finally:

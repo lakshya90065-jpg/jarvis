@@ -14,6 +14,9 @@ from jarvis.config import JarvisConfig, get_app_dir
 class JarvisV2Config(JarvisConfig):
     gmail_address: str = ""
     gmail_app_password: str = ""
+    youtube_api_key: str = ""
+    youtube_channel_id: str = ""
+    youtube_access_token: str = ""
     default_country_code: str = "+91"
     auto_fix_max_attempts: int = 5
     auto_install_packages: bool = True
@@ -54,6 +57,9 @@ class JarvisV2Config(JarvisConfig):
                 cfg.auto_fallback = data.get("auto_fallback", cfg.auto_fallback)
                 cfg.gmail_address = data.get("gmail_address", cfg.gmail_address)
                 cfg.gmail_app_password = data.get("gmail_app_password", cfg.gmail_app_password)
+                cfg.youtube_api_key = data.get("youtube_api_key", cfg.youtube_api_key)
+                cfg.youtube_channel_id = data.get("youtube_channel_id", cfg.youtube_channel_id)
+                cfg.youtube_access_token = data.get("youtube_access_token", cfg.youtube_access_token)
                 cfg.default_country_code = data.get("default_country_code", cfg.default_country_code)
                 cfg.auto_fix_max_attempts = int(data.get("auto_fix_max_attempts", cfg.auto_fix_max_attempts))
                 cfg.auto_install_packages = bool(data.get("auto_install_packages", cfg.auto_install_packages))
@@ -64,6 +70,12 @@ class JarvisV2Config(JarvisConfig):
             cfg.gmail_address = os.environ["JARVIS_GMAIL_ADDRESS"]
         if not cfg.gmail_app_password and os.environ.get("JARVIS_GMAIL_APP_PASSWORD"):
             cfg.gmail_app_password = os.environ["JARVIS_GMAIL_APP_PASSWORD"]
+        if not cfg.youtube_api_key and os.environ.get("YOUTUBE_API_KEY"):
+            cfg.youtube_api_key = os.environ["YOUTUBE_API_KEY"]
+        if not cfg.youtube_channel_id and os.environ.get("YOUTUBE_CHANNEL_ID"):
+            cfg.youtube_channel_id = os.environ["YOUTUBE_CHANNEL_ID"]
+        if not cfg.youtube_access_token and os.environ.get("YOUTUBE_ACCESS_TOKEN"):
+            cfg.youtube_access_token = os.environ["YOUTUBE_ACCESS_TOKEN"]
         return cfg
 
     def save(self) -> None:

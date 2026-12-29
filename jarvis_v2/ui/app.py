@@ -91,6 +91,7 @@ def launch_gui_v2() -> None:
         tab_code = tabs.add("Auto Code Fixer")
         tab_gmail = tabs.add("Gmail")
         tab_social = tabs.add("WhatsApp & Instagram")
+        tab_youtube = tabs.add("YouTube")
         tab_teach = tabs.add("Teach")
         tab_settings = tabs.add("API Keys & Accounts")
     else:
@@ -102,12 +103,14 @@ def launch_gui_v2() -> None:
         tab_code = tk.Frame(tabs, bg="#0f172a")
         tab_gmail = tk.Frame(tabs, bg="#0f172a")
         tab_social = tk.Frame(tabs, bg="#0f172a")
+        tab_youtube = tk.Frame(tabs, bg="#0f172a")
         tab_teach = tk.Frame(tabs, bg="#0f172a")
         tab_settings = tk.Frame(tabs, bg="#0f172a")
         tabs.add(tab_chat, text="Chat & Control")
         tabs.add(tab_code, text="Auto Code Fixer")
         tabs.add(tab_gmail, text="Gmail")
         tabs.add(tab_social, text="WhatsApp & Instagram")
+        tabs.add(tab_youtube, text="YouTube")
         tabs.add(tab_teach, text="Teach")
         tabs.add(tab_settings, text="API Keys & Accounts")
 
@@ -292,6 +295,68 @@ def launch_gui_v2() -> None:
         btn = ctk.CTkButton(other_row, text=app.title(), width=90, command=lambda a=app: agent.social.open_social_app(a)) if use_ctk else tk.Button(other_row, text=app.title(), command=lambda a=app: agent.social.open_social_app(a))
         btn.pack(side="left", padx=4)
 
+    # === TAB 4b: YouTube ===
+    yt_bar = ctk.CTkFrame(tab_youtube) if use_ctk else tk.Frame(tab_youtube, bg="#0f172a")
+    yt_bar.pack(fill="x", padx=10, pady=6)
+    yt_out = ctk.CTkTextbox(tab_youtube, font=("Consolas", 12)) if use_ctk else tk.Text(tab_youtube)
+
+    def yt_stats() -> None:
+        yt_out.delete("1.0", "end")
+        def w() -> None:
+            res = agent.youtube.get_channel_info()
+            if not res.get("ok"):
+                root.after(0, lambda: yt_out.insert("end", f"Error: {res.get('error')}\n"))
+                return
+            txt = (
+                f"Channel: {res['title']} ({res.get('handle', '')})\n"
+                f"ID: {res['channel_id']}\n"
+                f"Subscribers: {res['subscribers']}\n"
+                f"Total Views: {res['views']}\n"
+                f"Videos: {res['videos']}\n\n"
+                f"{res.get('description', '')}"
+            )
+            root.after(0, lambda: yt_out.insert("end", txt))
+        threading.Thread(target=w, daemon=True).start()
+
+    def yt_videos() -> None:
+        yt_out.delete("1.0", "end")
+        def w() -> None:
+            res = agent.youtube.list_videos(max_results=10)
+            if not res.get("ok"):
+                root.after(0, lambda: yt_out.insert("end", f"Error: {res.get('error')}\n"))
+                return
+            lines = [
+                f"[{v['video_id']}] {v['title']}\n  Views: {v.get('views', '?')} | Likes: {v.get('likes', '?')} | Comments: {v.get('comments', '?')} | {v.get('privacy', '')}\n  {v['url']}\n"
+                for v in res["videos"]
+            ]
+            root.after(0, lambda: yt_out.insert("end", "\n".join(lines) or "No videos found."))
+        threading.Thread(target=w, daemon=True).start()
+
+    (ctk.CTkButton(yt_bar, text="Channel Stats", command=yt_stats) if use_ctk else tk.Button(yt_bar, text="Channel Stats", command=yt_stats)).pack(side="left", padx=4)
+    (ctk.CTkButton(yt_bar, text="Recent Videos", command=yt_videos) if use_ctk else tk.Button(yt_bar, text="Recent Videos", command=yt_videos)).pack(side="left", padx=4)
+    (ctk.CTkButton(yt_bar, text="Open Studio", command=lambda: agent.youtube.open_studio("studio")) if use_ctk else tk.Button(yt_bar, text="Open Studio", command=lambda: agent.youtube.open_studio("studio"))).pack(side="left", padx=4)
+    (ctk.CTkButton(yt_bar, text="Analytics", command=lambda: agent.youtube.open_studio("analytics")) if use_ctk else tk.Button(yt_bar, text="Analytics", command=lambda: agent.youtube.open_studio("analytics"))).pack(side="left", padx=4)
+    (ctk.CTkButton(yt_bar, text="Upload Page", command=lambda: agent.youtube.open_studio("upload")) if use_ctk else tk.Button(yt_bar, text="Upload Page", command=lambda: agent.youtube.open_studio("upload"))).pack(side="left", padx=4)
+    yt_out.pack(fill="both", expand=True, padx=10, pady=4)
+
+    yt_act = ctk.CTkFrame(tab_youtube) if use_ctk else tk.Frame(tab_youtube, bg="#0f172a")
+    yt_act.pack(fill="x", padx=10, pady=6)
+    yt_vid_in = ctk.CTkEntry(yt_act, placeholder_text="Video ID") if use_ctk else tk.Entry(yt_act)
+    yt_text_in = ctk.CTkEntry(yt_act, placeholder_text="New title or comment text") if use_ctk else tk.Entry(yt_act)
+    yt_vid_in.pack(side="left", fill="x", expand=True, padx=3)
+    yt_text_in.pack(side="left", fill="x", expand=True, padx=3)
+
+    def yt_comment() -> None:
+        res = agent.youtube.post_comment(yt_vid_in.get(), yt_text_in.get())
+        messagebox.showinfo("YouTube", "Comment posted!" if res.get("ok") else f"Failed: {res.get('error')}")
+
+    def yt_retitle() -> None:
+        res = agent.youtube.update_video(yt_vid_in.get(), title=yt_text_in.get())
+        messagebox.showinfo("YouTube", "Video title updated!" if res.get("ok") else f"Failed: {res.get('error')}")
+
+    (ctk.CTkButton(yt_act, text="Post Comment", command=yt_comment) if use_ctk else tk.Button(yt_act, text="Post Comment", command=yt_comment)).pack(side="left", padx=3)
+    (ctk.CTkButton(yt_act, text="Update Title", command=yt_retitle) if use_ctk else tk.Button(yt_act, text="Update Title", command=yt_retitle)).pack(side="left", padx=3)
+
     # === TAB 5: Teach ===
     sk_name = ctk.CTkEntry(tab_teach, placeholder_text="Skill name") if use_ctk else tk.Entry(tab_teach)
     sk_inst = ctk.CTkTextbox(tab_teach, height=110) if use_ctk else tk.Text(tab_teach, height=5)
@@ -340,6 +405,21 @@ def launch_gui_v2() -> None:
     gm_pw_ent.insert(0, config.gmail_app_password)
     gm_pw_ent.pack(fill="x", padx=14, pady=2)
 
+    (ctk.CTkLabel(tab_settings, text="YouTube Channel ID (UC...) or @handle") if use_ctk else tk.Label(tab_settings, text="YouTube Channel ID/@handle", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    yt_ch_ent = ctk.CTkEntry(tab_settings) if use_ctk else tk.Entry(tab_settings)
+    yt_ch_ent.insert(0, config.youtube_channel_id)
+    yt_ch_ent.pack(fill="x", padx=14, pady=2)
+
+    (ctk.CTkLabel(tab_settings, text="YouTube Data API v3 Key (read stats/videos/comments)") if use_ctk else tk.Label(tab_settings, text="YouTube API Key", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    yt_key_ent = ctk.CTkEntry(tab_settings, show="*") if use_ctk else tk.Entry(tab_settings, show="*")
+    yt_key_ent.insert(0, config.youtube_api_key)
+    yt_key_ent.pack(fill="x", padx=14, pady=2)
+
+    (ctk.CTkLabel(tab_settings, text="YouTube OAuth Access Token (optional: upload, edit titles, post comments)") if use_ctk else tk.Label(tab_settings, text="YouTube OAuth Token", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
+    yt_tok_ent = ctk.CTkEntry(tab_settings, show="*") if use_ctk else tk.Entry(tab_settings, show="*")
+    yt_tok_ent.insert(0, config.youtube_access_token)
+    yt_tok_ent.pack(fill="x", padx=14, pady=2)
+
     (ctk.CTkLabel(tab_settings, text=f"Pocket-TTS Voice ({', '.join(PREMADE_VOICES[:4])}... or .wav path)") if use_ctk else tk.Label(tab_settings, text="Voice", bg="#0f172a", fg="white")).pack(anchor="w", padx=14, pady=(6, 0))
     voice_ent = ctk.CTkEntry(tab_settings) if use_ctk else tk.Entry(tab_settings)
     voice_ent.insert(0, config.voice_name)
@@ -350,15 +430,19 @@ def launch_gui_v2() -> None:
             config.api_keys[p] = ent.get().strip()
         config.gmail_address = gm_addr_ent.get().strip()
         config.gmail_app_password = gm_pw_ent.get().strip()
+        config.youtube_channel_id = yt_ch_ent.get().strip()
+        config.youtube_api_key = yt_key_ent.get().strip()
+        config.youtube_access_token = yt_tok_ent.get().strip()
         config.voice_name = voice_ent.get().strip() or "alba"
         agent.gmail.update_credentials(config.gmail_address, config.gmail_app_password)
+        agent.youtube.update_credentials(config.youtube_api_key, config.youtube_channel_id, config.youtube_access_token)
         agent.tts.set_voice(config.voice_name)
         config.save()
 
     def save_all() -> None:
         _apply()
         status_var.set("v2 settings saved!")
-        messagebox.showinfo("JARVIS v2", "Saved API keys, Gmail, and voice settings.")
+        messagebox.showinfo("JARVIS v2", "Saved API keys, Gmail, YouTube, and voice settings.")
 
     def test_all() -> None:
         _apply()

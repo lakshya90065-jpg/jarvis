@@ -102,6 +102,31 @@ class TestJarvisV2(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertIn("direct/inbox", res["url"])
 
+    def test_youtube_controller_auth_and_studio(self) -> None:
+        from jarvis_v2.apps.youtube import YouTubeController
+
+        yt = YouTubeController()
+        info = yt.get_channel_info()
+        self.assertFalse(info["ok"])
+        self.assertIn("YouTube Data API", info["error"])
+
+        post = yt.post_comment("vid123", "Nice!")
+        self.assertFalse(post["ok"])
+        self.assertIn("OAuth Access Token", post["error"])
+
+        yt2 = YouTubeController(channel_id="UC12345")
+        with patch("webbrowser.open") as mock_open:
+            st = yt2.open_studio("analytics")
+        self.assertTrue(st["ok"])
+        self.assertIn("channel/UC12345/analytics", mock_open.call_args[0][0])
+
+        cfg = JarvisV2Config(voice_enabled=False, youtube_channel_id="UC12345")
+        agent = JarvisV2Agent(config=cfg)
+        with patch("webbrowser.open"):
+            res, _ = agent._execute_tool("youtube_open_studio", {"section": "videos"})
+        self.assertTrue(res["ok"])
+        self.assertIn("UC12345/videos", res["url"])
+
 
 if __name__ == "__main__":
     unittest.main()

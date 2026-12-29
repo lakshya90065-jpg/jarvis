@@ -81,4 +81,28 @@ public class Prefs {
     public void setPocketTtsUrl(String url) {
         sp.edit().putString("pocket_tts_url", url.trim()).apply();
     }
+
+    public String getYoutubeApiKey() {
+        return cleanKey(sp.getString("youtube_api_key", ""));
+    }
+
+    public void setYoutubeApiKey(String key) {
+        sp.edit().putString("youtube_api_key", cleanKey(key)).apply();
+    }
+
+    public String getYoutubeChannelId() {
+        return sp.getString("youtube_channel_id", "").trim();
+    }
+
+    public void setYoutubeChannelId(String id) {
+        sp.edit().putString("youtube_channel_id", id.trim()).apply();
+    }
+
+    public String getYoutubeAccessToken() {
+        return cleanKey(sp.getString("youtube_access_token", ""));
+    }
+
+    public void setYoutubeAccessToken(String token) {
+        sp.edit().putString("youtube_access_token", cleanKey(token)).apply();
+    }
 }
